@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use loopcraft_audio::hosted::{Note, Plugin as Played, Touch};
 use vst3::Steinberg::Vst::{
-    AudioBusBuffers, BusDirection, BusDirections_, BusInfo, Event, Event_, IAudioProcessor, IAudioProcessorTrait, IComponent, IComponentTrait, IEventListTrait,
-    IoMode, MediaType, MediaTypes_, ProcessData, ProcessSetup, RoutingInfo, SpeakerArr, SpeakerArrangement,
+    AudioBusBuffers, BusDirection, BusDirections, BusDirections_, BusInfo, Event, Event_, IAudioProcessor, IAudioProcessorTrait, IComponent, IComponentTrait,
+    IEventListTrait, IoMode, MediaType, MediaTypes, MediaTypes_, ProcessData, ProcessSetup, RoutingInfo, SpeakerArr, SpeakerArrangement,
 };
 use vst3::Steinberg::{
     FIDString, FUnknown, IBStream, IBStreamTrait, IPluginBase, IPluginBaseTrait, IPluginFactory, IPluginFactoryTrait, PClassInfo, PFactoryInfo, TBool, TUID,
@@ -51,12 +51,17 @@ impl IComponentTrait for Stand {
         kResultOk
     }
     unsafe fn getBusCount(&self, kind: MediaType, dir: BusDirection) -> int32 {
-        // The C enums are u32 on Unix and i32 on Windows MSVC, so compare both sides as u32.
-        match (kind as u32, dir as u32) {
-            (k, d) if k == MediaTypes_::kAudio as u32 && d == BusDirections_::kOutput as u32 => 1,
-            (k, d) if k == MediaTypes_::kAudio as u32 && d == BusDirections_::kInput as u32 => i32::from(!self.instrument),
-            (k, d) if k == MediaTypes_::kEvent as u32 && d == BusDirections_::kInput as u32 => i32::from(self.instrument),
-            _ => 0,
+        // The C enums are u32 on Unix and i32 on Windows MSVC: widened to i64, both sides compare
+        // alike everywhere, with no cast that one platform needs and the other finds redundant.
+        let is = |media: MediaTypes, direction: BusDirections| i64::from(kind) == i64::from(media) && i64::from(dir) == i64::from(direction);
+        if is(MediaTypes_::kAudio, BusDirections_::kOutput) {
+            1
+        } else if is(MediaTypes_::kAudio, BusDirections_::kInput) {
+            i32::from(!self.instrument)
+        } else if is(MediaTypes_::kEvent, BusDirections_::kInput) {
+            i32::from(self.instrument)
+        } else {
+            0
         }
     }
     unsafe fn getBusInfo(&self, kind: MediaType, dir: BusDirection, _index: int32, bus: *mut BusInfo) -> tresult {
